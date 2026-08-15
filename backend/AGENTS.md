@@ -273,6 +273,20 @@ Automatic conversation summarization when approaching token limits:
 
 See [docs/summarization.md](docs/summarization.md) for details.
 
+### Skill-Gated Domain Routing (Lead-Agent Prompt)
+
+The static lead-agent system prompt (`deerflow/agents/lead_agent/prompt.py`)
+supports skill-gated domain routing blocks. `_build_data_qa_section()` renders
+the `<data_qa>` financial-data-QA routing block **only when a skill named
+`data-qa` is among the enabled skills** for the config/user scope, so the
+harness prompt stays domain-agnostic for deployments without that skill. The
+block is rendered between the skills section and the memory-tool section of
+`SYSTEM_PROMPT_TEMPLATE` — never between `<available-deferred-tools>` and
+`<mcp_routing_hints>` (pinned by `tests/test_mcp_routing_prompt.py`). New
+domain-specific prompt content should follow this pattern: a static block plus
+an enablement gate (skill presence or explicit config) rather than being
+hardcoded unconditionally.
+
 ### Vision Support
 
 For models with `supports_vision: true`:

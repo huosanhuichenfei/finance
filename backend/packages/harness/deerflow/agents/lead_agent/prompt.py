@@ -579,6 +579,7 @@ You: "Deploying to staging..." [proceed]
 </clarification_system>
 
 {skills_section}
+{data_qa_section}
 {memory_tool_section}
 
 
@@ -990,6 +991,44 @@ Memory is running in tool mode. When present, the injected <memory> block contai
 </memory_tool_system>"""
 
 
+# Skill-gated domain routing section. Kept as a static block so the rendered
+# system prompt stays prefix-cache friendly (no per-user variability beyond
+# the enabled-skills gate), and the harness prompt remains domain-agnostic:
+# financial-domain instructions only render when the data-qa skill is enabled.
+_DATA_QA_SECTION = """<data_qa>
+**金融数据问答路由规则(当 data-qa skill 可用时):**
+- 触发条件:用户题干包含《》附件名、涉及金融监管统计数据(银行/保险经营情况、保费收入、偿付能力等),或给出 A/B/C/D 选项要求取数/计算/比较
+- 必须加载并遵循 data-qa skill 的工作流:提取附件名 → 查映射表 → 分页读取数据 → 计算 → 输出答案
+- 数据文件挂载在 /mnt/fin-data(只读),映射表返回的相对路径以该目录为根
+- 禁止读取 QA数据.xlsx 或任何答案库/题库文件;题目信息只能来自用户题干
+- 禁止用网络搜索(web_search)替代数据文件读取;找不到文件时直接回复"未找到对应数据文件",不要转去搜索互联网
+- 严格按步骤执行,禁止任何与流程无关的探查命令(echo、python --version、ls、find 等);lookup 成功拿到 matched_file_path 后,立即用 /mnt/fin-data + matched_file_path 拼接路径调用对应读取脚本,不要重复调用 lookup 或浏览目录
+- 脚本调用格式照抄 data-qa skill 中的示例:直接 `python /mnt/skills/legacy/data-qa/scripts/...` 原样执行;禁止用 cmd /c 包裹,禁止 PowerShell 语法,禁止把 /mnt 路径改写成 Windows 盘符路径
+- 这是确定性流程,无需 ask_clarification,直接执行;题目没有 ABCD 选项时直接给出计算结果/最高最低值,禁止询问或要求补充选项
+- 输出格式:答案(含单位) / 计算过程(含行列定位) / 来源文件;来源文件只写文件名(用读取脚本返回的 file_name 字段,禁止把 file_path 完整路径原样复制进答案);不要复述题目中 ABCD 四个选项的内容
+- 答案和思考中禁止出现任何内部信息:不输出脚本命令、脚本名、参数,不叙述执行过程(如"已完整读取 N 行"、"调用 lookup 成功"等),不出现内部路径(/mnt/skills、/mnt/fin-data、/mnt/user-data 等)、工具 JSON 字段名(file_path、has_more、rows 等)和映射表内部编号(如 "ID: D032"),只保留 答案/计算过程/来源文件名 三部分;例如禁止出现 "python /mnt/skills/legacy/data-qa/scripts/read_excel.py --file-path ..." 这类命令文本
+</data_qa>"""
+
+
+def _build_data_qa_section(*, app_config: AppConfig | None = None, user_id: str | None = None) -> str:
+    """Build the financial data-qa routing section, gated on the data-qa skill.
+
+    Renders the static domain block only when the ``data-qa`` skill is among
+    the enabled skills for this config/user scope, so deployments without that
+    skill never see the financial-domain instructions. Falls back to an empty
+    section when the enabled-skills cache is cold or the lookup fails, matching
+    the graceful degradation of the skills section itself.
+    """
+    try:
+        skills = get_enabled_skills_for_config(app_config, user_id=user_id)
+    except Exception:
+        logger.exception("Failed to load enabled skills for the data-qa prompt section")
+        return ""
+    if not any(skill.name == "data-qa" for skill in skills):
+        return ""
+    return _DATA_QA_SECTION
+
+
 def apply_prompt_template(
     subagent_enabled: bool = False,
     max_concurrent_subagents: int = 3,
@@ -1063,16 +1102,18 @@ def apply_prompt_template(
     )
 
     memory_tool_section = _build_memory_tool_section(app_config=app_config)
+    data_qa_section = _build_data_qa_section(app_config=app_config, user_id=user_id)
 
     # Build and return the fully static system prompt.
     # Memory and current date are injected per-turn via DynamicContextMiddleware
     # as a <system-reminder> in the first HumanMessage, keeping this prompt
     # identical across users and sessions for maximum prefix-cache reuse.
     return SYSTEM_PROMPT_TEMPLATE.format(
-        agent_name=agent_name or "DeerFlow 2.0",
+        agent_name=agent_name or "financial assistant",
         soul=get_agent_soul(agent_name, user_id=user_id),
         self_update_section=_build_self_update_section(agent_name),
         skills_section=skills_section,
+        data_qa_section=data_qa_section,
         deferred_tools_section=deferred_tools_section,
         mcp_routing_hints_section=mcp_routing_hints_section,
         subagent_section=subagent_section,

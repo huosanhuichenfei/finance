@@ -107,6 +107,12 @@ services:
       - ${DEER_FLOW_CONFIG_PATH}:/app/backend/config.yaml:ro
       - ${DEER_FLOW_EXTENSIONS_CONFIG_PATH}:/app/backend/extensions_config.json:ro
       - ../skills:/app/skills:ro
+      # Financial data QA (data-qa skill): expose the repo's data/ directory to
+      # the gateway container so the sandbox mount resolves in Docker mode. The
+      # bind target creates /mnt/fin-data/data inside the container; set
+      # sandbox.mounts[].host_path to /mnt/fin-data in config.yaml (see the
+      # sandbox.mounts comment in config.example.yaml).
+      - ../data:/mnt/fin-data/data:ro
       - ${DEER_FLOW_HOME}:/app/backend/.deer-flow
       # DooD: the host Docker socket is NOT mounted by default. It is added only
       # for aio (pure-DooD) sandbox mode via the opt-in docker-compose.dood.yaml

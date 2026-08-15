@@ -92,8 +92,9 @@ async def main():
     # Create agent with default config
     config = {
         "configurable": {
-            "thread_id": "debug-thread-001",
-            "thinking_enabled": True,
+            "thread_id": "debug-thread-002",
+            "agent_name": "finance-agent",
+            "thinking_enabled": False,
             "is_plan_mode": True,
             # Uncomment to use a specific model
             "model_name": "kimi-k2.5",

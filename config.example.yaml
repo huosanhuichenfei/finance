@@ -1224,6 +1224,19 @@ sandbox:
   #   - host_path: /home/user/my-project    # Absolute path; see note above for Docker mode
   #     container_path: /mnt/my-project     # Virtual path inside the sandbox
   #     read_only: true                     # Whether the mount is read-only (default: false)
+  # Financial data QA (data-qa skill): read-only mount for the dataset at
+  # <repo-root>/data. lookup.py resolves mapping-table paths (data/excel/xxx.xls)
+  # as this mount's host root + matched_file_path, so host_path must be the
+  # directory CONTAINING data/ — i.e. the repo root.
+  #   Local (native gateway, make dev) — point at the repo root on the host:
+  #   - host_path: D:/project/deer-flow
+  #     container_path: /mnt/fin-data
+  #     read_only: true
+  #   Docker (make up) — docker/docker-compose.yaml binds ../data at
+  #   /mnt/fin-data/data inside the gateway container; use that in-container path:
+  #   - host_path: /mnt/fin-data
+  #     container_path: /mnt/fin-data
+  #     read_only: true
 
   # Tool output truncation limits (characters).
   # bash uses middle-truncation (head + tail) since errors can appear anywhere in the output.

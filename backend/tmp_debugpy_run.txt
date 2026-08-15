@@ -1,0 +1,1 @@
+winpty: error: cannot start 'PYTHONPATH=.': Not found in PATH
